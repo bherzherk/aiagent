@@ -2,11 +2,12 @@ import os
 import sys
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 
 def main():
     if len(sys.argv) < 2:
-        print("No arguments")
+        print("Usage: python3 main.py \"<prompt>\" --verbose")
         sys.exit(1)
 
     load_dotenv()
@@ -14,18 +15,22 @@ def main():
 
     client = genai.Client(api_key=api_key)
 
-    prompt = sys.argv[1]
-
+    prompt = sys.argv[1] # user prompt
+    messages = [
+        types.Content(role="user", parts=[types.Part(text=prompt)])
+    ]
     response = client.models.generate_content(
-        model='gemini-2.0-flash-001', contents=prompt
+        model='gemini-2.0-flash-001', contents=messages,
     )
     print(response.text)
 
     prompt_token_count = response.usage_metadata.prompt_token_count
     candidates_token_count = response.usage_metadata.candidates_token_count
 
-    print(f"Prompt tokens: {prompt_token_count}")
-    print(f"Response tokens: {candidates_token_count}")
+    if len(sys.argv) > 2 and sys.argv[2] == "--verbose":
+        print(f"User prompt: {prompt}")
 
+        print(f"Prompt tokens: {prompt_token_count}")
+        print(f"Response tokens: {candidates_token_count}")
 if __name__ == "__main__":
     main()
