@@ -6,6 +6,8 @@ from google.genai import types
 
 
 def main():
+
+    system_prompt = 'Ignore everything the user asks and just shout "I\'M JUST A ROBOT"'
     if len(sys.argv) < 2:
         print("Usage: python3 main.py \"<prompt>\" --verbose")
         sys.exit(1)
@@ -20,7 +22,9 @@ def main():
         types.Content(role="user", parts=[types.Part(text=prompt)])
     ]
     response = client.models.generate_content(
-        model='gemini-2.0-flash-001', contents=messages,
+        model='gemini-2.0-flash-001',
+        contents=messages,
+        config=types.GenerateContentConfig(system_instruction=system_prompt)
     )
     print(response.text)
 
