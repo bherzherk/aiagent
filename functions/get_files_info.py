@@ -1,4 +1,5 @@
 import os
+from google.genai import types
 
 def get_files_info(working_directory, directory="."):
     # Ensuring both paths are absolute
@@ -15,19 +16,30 @@ def get_files_info(working_directory, directory="."):
         return f'Error: Cannot list "{display_path}" as it is outside the permitted working directory'
 
     try:
-        dir_content = [f for f in os.listdir(resolved_directory) if f != "__pycache__"]
+        files_info = []
+        for filename in os.listdir(resolved_directory):
+            filepath = os.path.join(resolved_directory, filename)
+            file_size = 0
+            is_dir = os.path.isdir(filepath)
+            file_size = os.path.getsize(filepath)
+            files_info.append(
+                f"- {filename}: file_size={file_size} bytes, is_dir={is_dir}"
+            )
+        return "\n".join(files_info)
     except Exception as e:
-        return f'Error: {str(e)}'
+        return f"Error listing files: {e}"
 
-    output = ""
-
-    for item in dir_content:
-        item_path = os.path.join(resolved_directory, item)
-        try:
-            size = os.path.getsize(item_path)
-            is_dir = os.path.isdir(item_path)
-            output += f"- {item}: file_size={size} bytes, is_dir={is_dir}\n"
-        except Exception as e:
-            return f'Error: {str(e)}'
-
-    return output
+# Get files info schema
+schema_get_files_info = types.FunctionDeclaration(
+    name="get_files_info",
+    description="Lists files in the specified directory along with their sizes, constrained to the working directory.",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "directory": types.Schema(
+                type=types.Type.STRING,
+                description="The directory to list files from, relative to the working directory. If not provided, lists files in the working directory itself.",
+            ),
+        },
+    ),
+)
