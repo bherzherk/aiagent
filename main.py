@@ -3,7 +3,8 @@ import sys
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from call_function import available_functions
+from call_function import available_functions, call_function
+from config import MAX_ITERATIONS
 
 def main():
 
@@ -19,6 +20,7 @@ def main():
 
     All paths you provide should be relative to the working directory. You do not need to specify the working directory in your function calls as it is automatically injected for security reasons.
     """
+    verbose = "--verbose" in sys.argv
     if len(sys.argv) < 2:
         print("Usage: python3 main.py \"<prompt>\" --verbose")
         sys.exit(1)
@@ -32,27 +34,51 @@ def main():
     messages = [
         types.Content(role="user", parts=[types.Part(text=prompt)])
     ]
-    response = client.models.generate_content(
-        model='gemini-2.0-flash-001',
-        contents=messages,
-        config=types.GenerateContentConfig(
-            tools=[available_functions], system_instruction=system_prompt)
-    )
+    for iteration in range(MAX_ITERATIONS):
+        try:
+            response = client.models.generate_content(
+                model='gemini-2.0-flash-001',
+                contents=messages,
+                config=types.GenerateContentConfig(
+                    tools=[available_functions], system_instruction=system_prompt)
+            )
+            # Add model's response candidates to the conversation
+            for candidate in response.candidates:
+                messages.append(candidate.content)
+            # Final response
+            if response.text and not response.function_calls:
+                print(f"\n Final response: \n{response.text}")
+                break
 
-    if not response.function_calls:
-        return response.text
+            # LLM call the function
+            #function_responses = []
 
-    for function_call_part in response.function_calls:
-        print(f"Calling function: {function_call_part.name}({function_call_part.args})")
+            for function_call_part in response.function_calls:
+                function_call_result = call_function(function_call_part, verbose)
 
-    prompt_token_count = response.usage_metadata.prompt_token_count
-    candidates_token_count = response.usage_metadata.candidates_token_count
+                if (
+                    not function_call_result.parts
+                    or not function_call_result.parts[0].function_response
+                ):
+                    raise Exception("empty function call result")
 
-    if len(sys.argv) > 2 and sys.argv[2] == "--verbose":
-        print(f"User prompt: {prompt}")
+                # user message
+                user_message =types.Content(
+                    role="user",
+                    parts=function_call_result.parts
+                )
+                messages.append(user_message)
+                if verbose:
+                    print(f"-> {function_call_result.parts[0].function_response.response}")
 
-        print(f"Prompt tokens: {prompt_token_count}")
-        print(f"Response tokens: {candidates_token_count}")
+                #function_responses.append(function_call_result.parts[0])
+            if not response.text and not response.function_calls:
+                print("No Function calls and no final response. Exiting.")
+                break
+
+        except Exception as e:
+            print(f" Error during iteration {iteration}: {e}")
+            break
 
 # calling main
 if __name__ == "__main__":
